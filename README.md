@@ -9,7 +9,7 @@ Batch-extract invoice metadata, GSTIN, line items, taxes, and totals from PDF in
 - Gracefully skips corrupt, unreadable, or incomplete PDFs and logs them in both the `Errors` sheet and an optional JSON report (`--report`).
 - Includes sample GST invoice PDFs in `examples/` so you can run it out of the box.
 
-> **Limitations:** Extraction uses regex patterns over embedded PDF text. Scanned image-only PDFs (without OCR) and unusual multi-column layouts may fail extraction and appear in the `Errors` sheet.
+> **Limitations:** Extraction uses regex patterns over PDF text. Scanned pages need optional OCR, and unusual layouts or low-quality scans may still require manual checks.
 
 ![invoice-to-excel demo](docs/demo.svg)
 
@@ -36,6 +36,22 @@ Sample output:
 ```text
 Extracted 2 invoice(s), 0 failed -> invoices.xlsx
 ```
+
+### Optional OCR for scanned pages
+
+Install the OCR extra from this checkout and install [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English trained data. Verify that the Tesseract executable is available on your PATH.
+
+```bash
+pip install -e ".[ocr]"
+tesseract --version
+invoice-to-excel examples --ocr --output invoices.xlsx --report errors.json
+```
+
+With `--ocr`, each page with no embedded text is rendered locally and sent to
+Tesseract. Pages that already have text use the normal extractor, including in
+mixed PDFs. An OCR error is reported for the PDF rather than exporting a partial
+invoice. Review the workbook against the originals, especially invoices with
+multiple columns, low-resolution scans or text in languages other than English.
 
 ## Running tests
 
