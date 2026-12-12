@@ -24,14 +24,14 @@ def test_empty_pages_use_ocr_in_source_order_only_when_enabled(monkeypatch):
 
     def ocr_page(path, index):
         calls.append((path, index))
-        return "recovered scan" if index == 1 else ""
+        return "recovered scan" if index == 1 else "more recovered text"
 
     monkeypatch.setattr(extractor, "_ocr_page", ocr_page)
     path = Path("fictional.pdf")
     assert extractor.extract_text_from_pdf(path).split() == ["embedded", "first", "embedded", "last"]
     assert calls == []
     assert extractor.extract_text_from_pdf(path, ocr=True).splitlines() == [
-        "embedded first", "recovered scan", "", "embedded last",
+        "embedded first", "recovered scan", "more recovered text", "embedded last",
     ]
     assert calls == [(path, 1), (path, 2)]
 
@@ -89,4 +89,44 @@ def test_genuinely_blank_ocr_page_stays_an_extraction_error(tmp_path, monkeypatc
     monkeypatch.setattr(extractor, "_ocr_page", lambda _path, _index: "")
     invoices, errors = extractor.process_folder(tmp_path, ocr=True)
     assert not invoices
-    assert [error.reason for error in errors] == ["PDF contains no extractable text after OCR."]
+    error, = errors
+    assert error.reason.startswith("OCR returned no text on page 1.")
+
+def test_empty_ocr_from_page_two_does_not_export_a_partial_invoice(tmp_path, monkeypatch):
+    source = tmp_path / "mixed.pdf"
+    pdf = canvas.Canvas(str(source))
+    pdf.drawString(50, 720, "Invoice No: FX-102")
+    pdf.drawString(50, 692, "Grand Total: 66.00")
+    pdf.showPage()
+    pdf.showPage()
+    pdf.save()
+
+    calls = []
+
+    def ocr_page(path, index):
+        calls.append((path, index))
+        return "   \t\n"
+
+    monkeypatch.setattr(extractor, "_ocr_page", ocr_page)
+    output = tmp_path / "out.xlsx"
+    report = tmp_path / "errors.json"
+
+    assert main([str(tmp_path), "--output", str(output), "--report", str(report), "--ocr"]) == 1
+    assert calls == [(source, 1)]
+    wb = load_workbook(output, read_only=True)
+    try:
+        assert len(list(wb["Invoices"].values)) == 1
+        assert len(list(wb["Line Items"].values)) == 1
+        error, = list(wb["Errors"].values)[1:]
+        assert error[0] == "mixed.pdf"
+        assert "OCR returned no text on page 2" in error[1]
+    finally:
+        wb.close()
+    receipt = json.loads(report.read_text(encoding="utf-8"))
+    assert receipt == {"extracted_count": 0, "error_count": 1, "errors": [
+        {"file_name": "mixed.pdf", "reason": error[1]},
+    ]}
+
+    assert main([str(tmp_path), "--output", str(output), "--report", str(report)]) == 0
+    assert calls == [(source, 1)]
+    assert json.loads(report.read_text(encoding="utf-8"))["extracted_count"] == 1

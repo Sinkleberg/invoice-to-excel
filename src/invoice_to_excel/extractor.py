@@ -108,6 +108,8 @@ def extract_text_from_pdf(pdf_path: Path, *, ocr: bool = False) -> str:
         text = page.extract_text() or ""
         if ocr and not text.strip():
             text = _ocr_page(pdf_path, index)
+            if not text.strip():
+                raise ValueError(f"OCR returned no text on page {index + 1}. Check the scan or remove intentional blank pages.")
         pages.append(text)
     return "\n".join(pages).strip()
 

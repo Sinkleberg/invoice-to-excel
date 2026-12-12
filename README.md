@@ -49,9 +49,12 @@ invoice-to-excel examples --ocr --output invoices.xlsx --report errors.json
 
 With `--ocr`, each page with no embedded text is rendered locally and sent to
 Tesseract. Pages that already have text use the normal extractor, including in
-mixed PDFs. An OCR error is reported for the PDF rather than exporting a partial
-invoice. Review the workbook against the originals, especially invoices with
-multiple columns, low-resolution scans or text in languages other than English.
+mixed PDFs. If OCR fails or returns empty text, the error report names the page
+and the PDF is excluded from successful invoices. Intentionally blank pages are
+also reported because the extractor cannot distinguish them from unreadable scans.
+Remove intentional blank pages from a copy before running OCR again. Review the
+workbook against the originals, especially invoices with multiple columns,
+low-resolution scans or text in languages other than English.
 
 ## Running tests
 
